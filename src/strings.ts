@@ -21,6 +21,11 @@ const en = {
     homeNetworkOnly: 'It only works on the home network.',
     sessionExpired: 'Your session expired. Reload the page to log in.',
   },
+  // The shell's banner while the app can't reach its server (README.md §6).
+  connection: {
+    offline: "You're offline. Changes are off until you're back.",
+    unreachable: "Can't reach the server. Changes are off until it's back.",
+  },
 }
 
 export type UIStrings = typeof en
@@ -42,6 +47,12 @@ const es: UIStrings = {
     unreachable: 'No se puede conectar con el servidor.',
     homeNetworkOnly: 'Solo funciona en la red de la casa.',
     sessionExpired: 'Tu sesión expiró. Recarga la página para iniciar sesión.',
+  },
+  connection: {
+    offline:
+      'Estás sin conexión. Los cambios están desactivados hasta que vuelvas.',
+    unreachable:
+      'No se puede conectar con el servidor. Los cambios están desactivados hasta que vuelva.',
   },
 }
 

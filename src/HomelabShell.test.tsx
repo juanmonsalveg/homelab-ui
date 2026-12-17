@@ -1,23 +1,46 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
+import {
+  createConnection,
+  useConnection,
+  type Connection,
+} from './connection.js'
 import { HomelabProvider } from './HomelabProvider.js'
 import { HomelabShell, type HomelabShellProps } from './HomelabShell.js'
 import type { Locale } from './locale.js'
 
 const logoutUrl = 'https://auth.example.test/logout'
 
+function Page() {
+  return <p>The page is {useConnection()}</p>
+}
+
+// A connection that never probes on its own: the tests report its state.
+function testConnection() {
+  return createConnection({
+    probe: async () => false,
+    isOnline: () => true,
+  })
+}
+
 function renderShell({
   user = { name: 'Ana', username: 'ana.r' },
   locale = 'en',
-}: { user?: HomelabShellProps['user'] | null; locale?: Locale } = {}) {
+  connection,
+}: {
+  user?: HomelabShellProps['user'] | null
+  locale?: Locale
+  connection?: Connection
+} = {}) {
   return render(
     <HomelabProvider env="test" defaultLocale={locale}>
       <HomelabShell
         appName="Todo"
         user={user ?? undefined}
         logoutUrl={logoutUrl}
+        connection={connection}
       >
-        <p>The page</p>
+        <Page />
       </HomelabShell>
     </HomelabProvider>,
   )
@@ -105,5 +128,95 @@ describe('HomelabShell', () => {
     ).toHaveAccessibleDescription(
       'Cierra tu sesión en todas las apps del homelab.',
     )
+  })
+
+  describe('connection banner', () => {
+    it('shows nothing, and the page reads online, while online', () => {
+      renderShell({ connection: testConnection() })
+
+      expect(screen.getByRole('status')).toBeEmptyDOMElement()
+      expect(screen.getByText('The page is online')).toBeInTheDocument()
+    })
+
+    it('says when the app is offline, and the page follows', () => {
+      const connection = testConnection()
+      renderShell({ connection })
+
+      act(() => {
+        connection.report('offline')
+      })
+
+      expect(screen.getByRole('status')).toHaveTextContent(
+        "You're offline. Changes are off until you're back.",
+      )
+      expect(screen.getByText('The page is offline')).toBeInTheDocument()
+      act(() => {
+        connection.report('online')
+      })
+    })
+
+    it("says when the server can't be reached, and goes when it's back", () => {
+      const connection = testConnection()
+      renderShell({ connection })
+
+      act(() => {
+        connection.report('unreachable')
+      })
+      expect(screen.getByRole('status')).toHaveTextContent(
+        "Can't reach the server. Changes are off until it's back.",
+      )
+
+      act(() => {
+        connection.report('online')
+      })
+      expect(screen.getByRole('status')).toBeEmptyDOMElement()
+    })
+
+    it('puts the banner between the header and the page', () => {
+      const connection = testConnection()
+      renderShell({ connection })
+      act(() => {
+        connection.report('offline')
+      })
+
+      const status = screen.getByRole('status')
+      expect(screen.getByRole('banner').compareDocumentPosition(status)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      )
+      expect(status.compareDocumentPosition(screen.getByRole('main'))).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      )
+      act(() => {
+        connection.report('online')
+      })
+    })
+
+    it('speaks Spanish', () => {
+      const connection = testConnection()
+      renderShell({ locale: 'es', connection })
+
+      act(() => {
+        connection.report('offline')
+      })
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Estás sin conexión. Los cambios están desactivados hasta que vuelvas.',
+      )
+      act(() => {
+        connection.report('unreachable')
+      })
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'No se puede conectar con el servidor. Los cambios están desactivados hasta que vuelva.',
+      )
+      act(() => {
+        connection.report('online')
+      })
+    })
+
+    it('is always online without a connection', () => {
+      renderShell()
+
+      expect(screen.getByRole('status')).toBeEmptyDOMElement()
+      expect(screen.getByText('The page is online')).toBeInTheDocument()
+    })
   })
 })

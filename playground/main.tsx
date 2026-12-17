@@ -1,7 +1,14 @@
 // Every component on one page, to look at in light and dark, at phone and desktop widths, in both
 // languages (README.md §10). Nothing here talks to an API.
 import '../styles.css'
-import { Button, Divider, Group, Stack, Title } from '@mantine/core'
+import {
+  Button,
+  Divider,
+  Group,
+  SegmentedControl,
+  Stack,
+  Title,
+} from '@mantine/core'
 import { StrictMode, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -18,11 +25,19 @@ import {
   NetworkError,
   PersonAvatar,
   SessionExpiredState,
+  createConnection,
   logoutUrlFor,
+  type ConnectionStatus,
   useReportError,
 } from '../src/index.js'
 
 const loginUrl = 'https://auth.example.test/?rd=x'
+
+// Never probes: the playground's switch sets the state, and nothing reports to it.
+const connection = createConnection({
+  probe: () => new Promise(() => {}),
+  isOnline: () => true,
+})
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -68,11 +83,13 @@ function ErrorBarButtons() {
 
 function Playground() {
   const [signedIn, setSignedIn] = useState(true)
+  const [status, setStatus] = useState<ConnectionStatus>('online')
   return (
     <HomelabShell
       appName="Playground"
       user={signedIn ? { name: 'Ana', username: 'ana.r' } : undefined}
       logoutUrl={logoutUrlFor('https://auth.example.test')}
+      connection={connection}
     >
       <Section title="Shell">
         <Button
@@ -83,6 +100,16 @@ function Playground() {
         >
           {signedIn ? 'Forget who I am' : 'Know who I am'}
         </Button>
+        <SegmentedControl
+          aria-label="Connection"
+          data={['online', 'offline', 'unreachable']}
+          value={status}
+          onChange={(value) => {
+            const next = value as ConnectionStatus
+            setStatus(next)
+            connection.report(next)
+          }}
+        />
         <Group>
           <PersonAvatar name="Ana" />
           <PersonAvatar name="luis" />

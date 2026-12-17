@@ -1,6 +1,8 @@
 // The API client every homelab app sends its HTTP through (README.md §3). It turns Authelia's
 // answers to an expired session into a reload through the login page, with a guard against reload
-// loops, and tells offline and unreachable apart from logged out.
+// loops, and tells offline and unreachable apart from logged out. Each request's outcome goes to
+// the connection state (connection.ts), which the shell's banner reads.
+import { createConnection, type Connection } from './connection.js'
 
 /** Authelia's origin on the homelab. An app passes its own (VITE_AUTH_URL) when it has one. */
 export const homelabAuthUrl = 'https://auth.lab.juanmonsalve.dev'
@@ -70,6 +72,8 @@ export interface ClientEnv {
   authUrl: string
   /** How long a request may take before it counts as unreachable. 10 s unless set. */
   requestTimeoutMs?: number
+  /** Where each request's outcome goes. A new one, probing through `fetch`, unless set. */
+  connection?: Connection
 }
 
 export function createApiClient(env: ClientEnv) {
@@ -91,6 +95,29 @@ export function createApiClient(env: ClientEnv) {
     }
   }
 
+  // /healthz is open in Authelia, so any answer means the server is there.
+  async function probe(): Promise<boolean> {
+    try {
+      await env.fetch('/healthz', {
+        cache: 'no-store',
+        credentials: 'same-origin',
+        redirect: 'manual',
+        signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+      })
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  const connection =
+    env.connection ?? createConnection({ probe, isOnline: env.isOnline })
+
+  function networkError(reason: NetworkError['reason']): NetworkError {
+    connection.report(reason)
+    return new NetworkError(reason)
+  }
+
   function loggedOut(): LoggedOutError {
     const reloading = mayReload()
     if (reloading) env.reload()
@@ -100,17 +127,9 @@ export function createApiClient(env: ClientEnv) {
   // A failed fetch is either Authelia's login redirect blocked as a cross-origin request, or no
   // connection. /healthz is open in Authelia, so if it answers, the failure was the login.
   async function networkFailure(): Promise<Error> {
-    if (!env.isOnline()) return new NetworkError('offline')
-    try {
-      await env.fetch('/healthz', {
-        cache: 'no-store',
-        credentials: 'same-origin',
-        redirect: 'manual',
-        signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-      })
-    } catch {
-      return new NetworkError('unreachable')
-    }
+    if (!env.isOnline()) return networkError('offline')
+    if (!(await probe())) return networkError('unreachable')
+    connection.report('online')
     return loggedOut()
   }
 
@@ -146,12 +165,13 @@ export function createApiClient(env: ClientEnv) {
       // the page and lose what was being typed. Away from home, requests to the LAN address
       // usually hang until this timeout, so unreachable is the right word.
       if (timeout.aborted) {
-        throw new NetworkError(env.isOnline() ? 'unreachable' : 'offline')
+        throw networkError(env.isOnline() ? 'unreachable' : 'offline')
       }
       if (err instanceof TypeError) throw await networkFailure()
       throw err
     }
 
+    connection.report('online')
     // Authelia answers an expired session with a 401 or a redirect to its login page.
     if (res.type === 'opaqueredirect' || res.status === 401) throw loggedOut()
     if (!res.ok) throw await httpError(res)
@@ -160,6 +180,8 @@ export function createApiClient(env: ClientEnv) {
   }
 
   return {
+    /** The connection state this client reports to (README.md §3). */
+    connection,
     get: async <T>(path: string, signal?: AbortSignal): Promise<T> =>
       (await request('GET', path, { signal })) as T,
     /** Resolves to the response body, or undefined for a 204. */
@@ -188,7 +210,7 @@ export type ApiClient = ReturnType<typeof createApiClient>
 export function createBrowserApiClient(
   authUrl: string = homelabAuthUrl,
 ): ApiClient {
-  return createApiClient({
+  const client = createApiClient({
     fetch: (path, init) => fetch(path, init),
     reload: () => {
       location.reload()
@@ -204,6 +226,15 @@ export function createBrowserApiClient(
     origin: location.origin,
     authUrl,
   })
+  // The browser knows first when the device loses or regains its connection. Back online, the
+  // server may still be out of reach (away from home), so that's checked rather than assumed.
+  window.addEventListener('offline', () => {
+    client.connection.report('offline')
+  })
+  window.addEventListener('online', () => {
+    void client.connection.check()
+  })
+  return client
 }
 
 /** Authelia's logout. It logs out of every homelab app, not just this one. */

@@ -42,6 +42,14 @@ export {
   type ApiClient,
   type ClientEnv,
 } from './client.js'
+export {
+  connectionProbeMs,
+  createConnection,
+  useConnection,
+  type Connection,
+  type ConnectionEnv,
+  type ConnectionStatus,
+} from './connection.js'
 export { createQueryClient, shouldRetry } from './queryClient.js'
 export { createPeopleQueries, personName, type Person } from './people.js'
 

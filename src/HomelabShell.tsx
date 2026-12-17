@@ -1,4 +1,5 @@
 import {
+  Alert,
   Box,
   Button,
   Container,
@@ -10,6 +11,11 @@ import {
   UnstyledButton,
 } from '@mantine/core'
 import { useId, type ReactNode } from 'react'
+import {
+  ConnectionContext,
+  useConnection,
+  type Connection,
+} from './connection.js'
 import { LanguageSwitch } from './LanguageSwitch.js'
 import { PersonAvatar } from './PersonAvatar.js'
 import { useUIStrings } from './strings.js'
@@ -28,29 +34,59 @@ export interface HomelabShellProps {
   user?: ShellUser
   /** Authelia's logout page (logoutUrlFor), which logs out of every homelab app. */
   logoutUrl: string
+  /**
+   * The API client's connection state (`api.connection`). With it, the shell says when the app is
+   * offline or can't reach the server, and `useConnection()` inside it follows the state.
+   */
+  connection?: Connection
   children: ReactNode
 }
 
 /**
  * The page every homelab app shares (README.md §6): a header with the app's name and the account
- * menu, over the app's `children` in <main>. The header scrolls away with the page.
+ * menu, over the connection banner and the app's `children` in <main>. The header scrolls away
+ * with the page.
  */
 export function HomelabShell({
   appName,
   user,
   logoutUrl,
+  connection,
   children,
 }: HomelabShellProps) {
   return (
-    <Container size="sm" py="md">
-      <Group component="header" justify="space-between" wrap="nowrap">
-        <Title order={1} miw={0} style={{ overflowWrap: 'anywhere' }}>
-          {appName}
-        </Title>
-        <AccountMenu user={user} logoutUrl={logoutUrl} />
-      </Group>
-      <Box component="main">{children}</Box>
-    </Container>
+    <ConnectionContext value={connection ?? null}>
+      <Container size="sm" py="md">
+        <Group component="header" justify="space-between" wrap="nowrap">
+          <Title order={1} miw={0} style={{ overflowWrap: 'anywhere' }}>
+            {appName}
+          </Title>
+          <AccountMenu user={user} logoutUrl={logoutUrl} />
+        </Group>
+        <ConnectionBanner />
+        <Box component="main">{children}</Box>
+      </Container>
+    </ConnectionContext>
+  )
+}
+
+/**
+ * Says the app is offline or can't reach its server, and that changes are off meanwhile
+ * (README.md §6). The status role reads it out when it appears, without interrupting.
+ */
+function ConnectionBanner() {
+  const t = useUIStrings()
+  const status = useConnection()
+  return (
+    <Box role="status" mt={status === 'online' ? 0 : 'md'}>
+      {status !== 'online' && (
+        <Alert variant="light" color="yellow" p="sm">
+          {status === 'offline'
+            ? t.connection.offline
+            : t.connection.unreachable}
+        </Alert>
+      )}
+    </Box>
   )
 }
 

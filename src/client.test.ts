@@ -11,6 +11,7 @@ import {
   type ApiClient,
   type ClientEnv,
 } from './client.js'
+import { createConnection } from './connection.js'
 
 const LOGIN_URL =
   'https://auth.example.test/?rd=https%3A%2F%2Ftodo.example.test%2F'
@@ -307,6 +308,100 @@ describe('api client', () => {
     expect(err).toMatchObject({ reason: 'offline' })
   })
 
+  describe('connection', () => {
+    it('reports offline when the browser is offline', async () => {
+      const { env, client } = setup({ isOnline: () => false })
+      env.fetch.mockRejectedValue(new TypeError('Failed to fetch'))
+
+      await rejection(client.get('/api/lists'))
+
+      expect(client.connection.status()).toBe('offline')
+    })
+
+    it('reports unreachable when /healthz fails too, and on a timeout', async () => {
+      const failed = setup()
+      failed.env.fetch.mockRejectedValue(new TypeError('Failed to fetch'))
+      await rejection(failed.client.get('/api/lists'))
+      expect(failed.client.connection.status()).toBe('unreachable')
+
+      const slow = setup({ requestTimeoutMs: 20 })
+      slow.env.fetch.mockImplementation(
+        (_, init) =>
+          new Promise((_, reject) => {
+            init.signal?.addEventListener('abort', () => {
+              reject(init.signal?.reason)
+            })
+          }),
+      )
+      await rejection(slow.client.get('/api/lists'))
+      expect(slow.client.connection.status()).toBe('unreachable')
+    })
+
+    it('reports online again on any answer, an error one included', async () => {
+      const { env, client } = setup()
+      client.connection.report('unreachable')
+      env.fetch.mockResolvedValueOnce(
+        jsonResponse(404, { error: { code: 'not_found', message: 'x' } }),
+      )
+
+      await rejection(client.get('/api/lists/x'))
+
+      expect(client.connection.status()).toBe('online')
+    })
+
+    it('reports online when the failure was the login, since /healthz answered', async () => {
+      const { env, client } = setup()
+      client.connection.report('unreachable')
+      env.fetch
+        .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+        .mockResolvedValueOnce(jsonResponse(200, { status: 'ok' }))
+
+      await rejection(client.get('/api/lists'))
+
+      expect(client.connection.status()).toBe('online')
+    })
+
+    it('leaves the state alone on a cancellation', async () => {
+      const { env, client } = setup()
+      const controller = new AbortController()
+      controller.abort()
+      env.fetch.mockRejectedValue(new DOMException('Aborted', 'AbortError'))
+
+      await rejection(client.get('/api/lists', controller.signal))
+
+      expect(client.connection.status()).toBe('online')
+    })
+
+    it('reports to the connection it is given', async () => {
+      const connection = createConnection({
+        probe: async () => false,
+        isOnline: () => false,
+      })
+      const { env, client } = setup({ isOnline: () => false, connection })
+      env.fetch.mockRejectedValue(new TypeError('Failed to fetch'))
+
+      await rejection(client.get('/api/lists'))
+
+      expect(client.connection).toBe(connection)
+      expect(connection.status()).toBe('offline')
+      connection.report('online')
+    })
+
+    it('probes /healthz through its fetch', async () => {
+      const { env, client } = setup()
+      env.fetch.mockResolvedValueOnce(jsonResponse(200, { status: 'ok' }))
+      client.connection.report('unreachable')
+
+      await client.connection.check()
+
+      expect(env.fetch).toHaveBeenCalledWith(
+        '/healthz',
+        expect.objectContaining({ redirect: 'manual', cache: 'no-store' }),
+      )
+      expect(client.connection.status()).toBe('online')
+    })
+  })
+
   it('passes a cancellation through without probing', async () => {
     const { env, client } = setup()
     const controller = new AbortController()
@@ -378,6 +473,23 @@ describe('createBrowserApiClient', () => {
 
     await expect(client.get('/api/x')).resolves.toEqual({ ok: true })
     expect(fetch).toHaveBeenCalledWith('/api/x', expect.anything())
+  })
+
+  it("follows the browser's offline and online events", async () => {
+    const client = createBrowserApiClient('https://auth.example.test')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse(200, { status: 'ok' })),
+    )
+
+    window.dispatchEvent(new Event('offline'))
+    expect(client.connection.status()).toBe('offline')
+
+    window.dispatchEvent(new Event('online'))
+    await vi.waitFor(() => {
+      expect(client.connection.status()).toBe('online')
+    })
+    expect(fetch).toHaveBeenCalledWith('/healthz', expect.anything())
   })
 
   it("sends the login page back to the page's own origin", async () => {
