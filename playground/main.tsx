@@ -27,11 +27,21 @@ import {
   SessionExpiredState,
   createConnection,
   logoutUrlFor,
+  registerHomelabSW,
   type ConnectionStatus,
   useReportError,
 } from '../src/index.js'
 
 const loginUrl = 'https://auth.example.test/?rd=x'
+
+// No service worker: the playground's button says a new version waits, and Reload just reloads.
+let needRefresh = () => {}
+const update = registerHomelabSW((options) => {
+  needRefresh = options.onNeedRefresh ?? needRefresh
+  return async () => {
+    location.reload()
+  }
+})
 
 // Never probes: the playground's switch sets the state, and nothing reports to it.
 const connection = createConnection({
@@ -90,6 +100,7 @@ function Playground() {
       user={signedIn ? { name: 'Ana', username: 'ana.r' } : undefined}
       logoutUrl={logoutUrlFor('https://auth.example.test')}
       connection={connection}
+      update={update}
     >
       <Section title="Shell">
         <Button
@@ -99,6 +110,14 @@ function Playground() {
           }}
         >
           {signedIn ? 'Forget who I am' : 'Know who I am'}
+        </Button>
+        <Button
+          variant="default"
+          onClick={() => {
+            needRefresh()
+          }}
+        >
+          A new version waits
         </Button>
         <SegmentedControl
           aria-label="Connection"

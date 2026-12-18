@@ -38,11 +38,13 @@ import {
   createQueryClient,
   HomelabProvider,
   HomelabQueryProvider,
+  registerHomelabSW,
 } from '@juanchomogi/homelab-ui'
 import { registerSW } from 'virtual:pwa-register'
 import { api } from './api/client'
 
-registerSW({ immediate: true })
+// Exported for the shell, or kept in a module of its own.
+export const update = registerHomelabSW(registerSW)
 const queryClient = createQueryClient()
 
 createRoot(document.getElementById('root')!).render(
@@ -94,6 +96,7 @@ export default function App() {
         user={me && { name: personName(me), username: me.username }}
         logoutUrl={logoutUrl}
         connection={api.connection}
+        update={update}
       >
         {/* routes */}
       </HomelabShell>
@@ -210,8 +213,10 @@ The UI is in English by default, and each person can switch it to Spanish.
   - The icons are the 64, 192, 512 and 512 maskable PNGs that `@vite-pwa/assets-generator`'s `minimal-2023` preset writes into `public/`. An app's `pwa-assets.config.ts` can read `themeColor` from `/pwa` to fill the maskable and Apple icons.
   - The app's `index.html` needs the `theme-color` meta with `themeColor`, and its `apple-touch-icon`.
 - **`useCredentials: true`** renders `<link rel="manifest" crossorigin="use-credentials">`. Browsers fetch the manifest without cookies by default, and behind Authelia that fetch gets the login redirect, so the app can't be installed.
-- **Registration.** `injectRegister: false`, so the app calls `registerSW` from `virtual:pwa-register` in `main.tsx`. That avoids an inline script, so the CSP stays strict.
-- **Updates.** `registerType: 'autoUpdate'`, with Workbox's `skipWaiting` and `clientsClaim` set explicitly, since the plugin only sets them when it injects the registration itself. The service worker looks for a new version mostly when the page loads, so the reload usually comes within seconds of opening the app, before anything is typed.
+- **Registration.** `injectRegister: false`, so the app registers the service worker itself, from `main.tsx`, with `registerHomelabSW(registerSW)`, passing `registerSW` from `virtual:pwa-register`, which exists only in the app's own build. That avoids an inline script, so the CSP stays strict.
+- **Updates ask first.** `registerType: 'prompt'`, without `skipWaiting` or `clientsClaim`: a new service worker installs and waits. `registerHomelabSW` keeps "a new version is waiting" for the shell (its `update` prop), which shows "A new version is ready." with Reload. Reload calls `updateSW(true)`, which sends the waiting worker `SKIP_WAITING` (the generated worker listens for it when `skipWaiting` is off) and reloads the page into it. Nothing reloads on its own, so nothing being typed is lost.
+  - An installed app can stay open for days, so it looks for a new version hourly (`updateCheckMs`) and when it comes back to the foreground, as well as when the page loads. A check that fails, offline or with the login expired (`sw.js` is behind Authelia too), is dropped; the next one tries again.
+  - Phones that installed an `autoUpdate` version (0.1.x) take the first `prompt` version as before, reloading once on their own. Every update after it asks.
 - **The caching rules:**
   - **Precache only static build assets** (`**/*.{js,css,svg,png,ico}`). **`index.html` stays out**, because Workbox's precache route maps `/` to `index.html` ahead of any runtime route.
   - `navigateFallback: null`. Navigations are **NetworkFirst** with a 3 s timeout, caching only `200` responses. Online reloads then go through Authelia, and opening the app offline still shows the last good page.

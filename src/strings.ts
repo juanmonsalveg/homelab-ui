@@ -26,6 +26,11 @@ const en = {
     offline: "You're offline. Changes are off until you're back.",
     unreachable: "Can't reach the server. Changes are off until it's back.",
   },
+  // The shell's bar when a new version is waiting (README.md §8).
+  update: {
+    ready: 'A new version is ready.',
+    reload: 'Reload',
+  },
 }
 
 export type UIStrings = typeof en
@@ -53,6 +58,10 @@ const es: UIStrings = {
       'Estás sin conexión. Los cambios están desactivados hasta que vuelvas.',
     unreachable:
       'No se puede conectar con el servidor. Los cambios están desactivados hasta que vuelva.',
+  },
+  update: {
+    ready: 'Hay una versión nueva.',
+    reload: 'Recargar',
   },
 }
 

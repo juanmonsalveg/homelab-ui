@@ -50,6 +50,13 @@ export {
   type ConnectionEnv,
   type ConnectionStatus,
 } from './connection.js'
+export {
+  registerHomelabSW,
+  updateCheckMs,
+  type AppUpdate,
+  type RegisterSW,
+  type UpdateEnv,
+} from './update.js'
 export { createQueryClient, shouldRetry } from './queryClient.js'
 export {
   HomelabQueryProvider,

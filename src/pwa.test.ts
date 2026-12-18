@@ -95,10 +95,10 @@ describe('registration and manifest', () => {
     expect(pwaOptions.injectRegister).toBe(false)
   })
 
-  it('activates updates without waiting for every tab to close', () => {
-    expect(pwaOptions.registerType).toBe('autoUpdate')
-    expect(workbox.skipWaiting).toBe(true)
-    expect(workbox.clientsClaim).toBe(true)
+  it('lets a new version wait for Reload instead of taking over', () => {
+    expect(pwaOptions.registerType).toBe('prompt')
+    expect(workbox.skipWaiting).toBeFalsy()
+    expect(workbox.clientsClaim).toBeFalsy()
   })
 
   it("names the app and uses the theme's colours", () => {

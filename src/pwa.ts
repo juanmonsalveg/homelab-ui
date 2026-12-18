@@ -25,7 +25,9 @@ export function homelabPwa({
     // Registered from the app's main.tsx through virtual:pwa-register, so no inline script weakens
     // the CSP.
     injectRegister: false,
-    registerType: 'autoUpdate',
+    // A new version waits until the shell's Reload (registerHomelabSW), so nothing reloads the page
+    // while someone is typing.
+    registerType: 'prompt',
     // Browsers fetch the manifest without cookies unless told otherwise, and behind Authelia that
     // fetch gets the login redirect, so the app can't be installed.
     useCredentials: true,
@@ -59,10 +61,8 @@ export function homelabPwa({
       // precached index.html ahead of any runtime route.
       globPatterns: ['**/*.{js,css,svg,png,ico}'],
       navigateFallback: null,
-      // autoUpdate needs these, and the plugin only sets them when it injects the registration
-      // itself. Without them a new service worker waits until every tab is closed.
-      skipWaiting: true,
-      clientsClaim: true,
+      // No skipWaiting or clientsClaim: the new service worker waits, and takes over when Reload
+      // sends it SKIP_WAITING, which the generated worker listens for when skipWaiting is off.
       // Workbox serializes these matchers into sw.js, so they can't refer to anything outside
       // themselves.
       runtimeCaching: [

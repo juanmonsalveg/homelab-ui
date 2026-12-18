@@ -10,7 +10,7 @@ import {
   Title,
   UnstyledButton,
 } from '@mantine/core'
-import { useId, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import {
   ConnectionContext,
   useConnection,
@@ -19,6 +19,7 @@ import {
 import { LanguageSwitch } from './LanguageSwitch.js'
 import { PersonAvatar } from './PersonAvatar.js'
 import { useForgetSavedQueries } from './savedQueries.js'
+import { useAppUpdateReady, type AppUpdate } from './update.js'
 import { useUIStrings } from './strings.js'
 
 /** Who's logged in, as Authelia says (README.md §6). */
@@ -40,6 +41,8 @@ export interface HomelabShellProps {
    * offline or can't reach the server, and `useConnection()` inside it follows the state.
    */
   connection?: Connection
+  /** The service worker's updates (registerHomelabSW): the shell offers Reload when one waits. */
+  update?: AppUpdate
   children: ReactNode
 }
 
@@ -53,6 +56,7 @@ export function HomelabShell({
   user,
   logoutUrl,
   connection,
+  update,
   children,
 }: HomelabShellProps) {
   return (
@@ -64,7 +68,11 @@ export function HomelabShell({
           </Title>
           <AccountMenu user={user} logoutUrl={logoutUrl} />
         </Group>
-        <ConnectionBanner />
+        {/* One status live region: a screen reader reads what appears in it without interrupting. */}
+        <Box role="status">
+          <UpdateBar update={update} />
+          <ConnectionBanner />
+        </Box>
         <Box component="main">{children}</Box>
       </Container>
     </ConnectionContext>
@@ -72,22 +80,48 @@ export function HomelabShell({
 }
 
 /**
+ * Says a new version is ready, with Reload (README.md §8). Nothing reloads on its own, so nothing
+ * being typed is lost.
+ */
+function UpdateBar({ update }: { update: AppUpdate | undefined }) {
+  const t = useUIStrings()
+  const ready = useAppUpdateReady(update)
+  const [reloading, setReloading] = useState(false)
+  return (
+    ready &&
+    update && (
+      <Alert variant="light" p="sm" mt="md">
+        <Group justify="space-between" wrap="nowrap">
+          <Text size="sm">{t.update.ready}</Text>
+          <Button
+            size="xs"
+            loading={reloading}
+            onClick={() => {
+              setReloading(true)
+              void update.reload()
+            }}
+          >
+            {t.update.reload}
+          </Button>
+        </Group>
+      </Alert>
+    )
+  )
+}
+
+/**
  * Says the app is offline or can't reach its server, and that changes are off meanwhile
- * (README.md §6). The status role reads it out when it appears, without interrupting.
+ * (README.md §6).
  */
 function ConnectionBanner() {
   const t = useUIStrings()
   const status = useConnection()
   return (
-    <Box role="status" mt={status === 'online' ? 0 : 'md'}>
-      {status !== 'online' && (
-        <Alert variant="light" color="yellow" p="sm">
-          {status === 'offline'
-            ? t.connection.offline
-            : t.connection.unreachable}
-        </Alert>
-      )}
-    </Box>
+    status !== 'online' && (
+      <Alert variant="light" color="yellow" p="sm" mt="md">
+        {status === 'offline' ? t.connection.offline : t.connection.unreachable}
+      </Alert>
+    )
   )
 }
 
