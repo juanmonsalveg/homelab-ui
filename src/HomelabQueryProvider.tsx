@@ -7,7 +7,10 @@ import {
   type Query,
   type QueryClient,
 } from '@tanstack/react-query'
-import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
+import {
+  PersistQueryClientProvider,
+  type PersistedClient,
+} from '@tanstack/react-query-persist-client'
 import { del, get, set } from 'idb-keyval'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Connection } from './connection.js'
@@ -61,6 +64,7 @@ export function HomelabQueryProvider({
       storage,
       key: STORAGE_KEY,
       throttleTime: throttleMs,
+      serialize: (client) => JSON.stringify(asSucceeded(client)),
     }),
   )
   // The user the cache holds data for, once known: the restored /api/me, then the fetched one.
@@ -112,7 +116,12 @@ export function HomelabQueryProvider({
   return (
     <PersistQueryClientProvider
       client={client}
-      persistOptions={{ persister, buster, maxAge: savedQueriesMaxAgeMs }}
+      persistOptions={{
+        persister,
+        buster,
+        maxAge: savedQueriesMaxAgeMs,
+        dehydrateOptions: { shouldDehydrateQuery: hasData },
+      }}
       onSuccess={() => {
         const me = client.getQueryData<Person>([ME_KEY])
         if (!me) return
@@ -126,6 +135,39 @@ export function HomelabQueryProvider({
       </ForgetSavedQueriesContext>
     </PersistQueryClientProvider>
   )
+}
+
+// A query whose last refetch failed is saved as the success it last was, with its data: an Error
+// doesn't survive JSON, and restored as an error it would show one until the refetch answers.
+function asSucceeded(client: PersistedClient): PersistedClient {
+  return {
+    ...client,
+    clientState: {
+      ...client.clientState,
+      queries: client.clientState.queries.map((query) =>
+        query.state.status === 'error'
+          ? {
+              ...query,
+              state: {
+                ...query.state,
+                status: 'success',
+                error: null,
+                errorUpdateCount: 0,
+                fetchFailureCount: 0,
+                fetchFailureReason: null,
+              },
+            }
+          : query,
+      ),
+    },
+  }
+}
+
+// TanStack Query saves only queries in the success state, and a refetch that fails offline leaves a
+// query in the error state with its data kept. Saving only successes would drop each screen opened
+// offline from the saved copy, so the next launch offline would have nothing for it.
+function hasData(query: Query): boolean {
+  return query.state.data !== undefined
 }
 
 function isMe(query: Query): boolean {

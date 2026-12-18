@@ -113,6 +113,45 @@ describe('HomelabQueryProvider', () => {
     expect(screen.getByText('Me: ana')).toBeInTheDocument()
   })
 
+  it('keeps a screen opened offline saved, as the success it last was', async () => {
+    const { storage, items } = memoryStorage()
+    await saveAs(storage, ana, 'Groceries')
+
+    // Offline: the refetch fails, and the screen keeps its data.
+    const offline = renderApp({
+      storage,
+      answers: {
+        lists: async () => {
+          throw new TypeError('Failed to fetch')
+        },
+      },
+    })
+    await waitFor(() => {
+      expect(offline.client.getQueryState(['lists'])?.status).toBe('error')
+    })
+    await waitFor(() => {
+      expect(storage.setItem).toHaveBeenLastCalledWith(
+        'homelab:query-cache',
+        expect.stringContaining('Groceries'),
+      )
+    })
+    offline.unmount()
+
+    const saved = JSON.parse(items.get('homelab:query-cache')!) as {
+      clientState: {
+        queries: { queryKey: unknown[]; state: { status: string } }[]
+      }
+    }
+    const lists = saved.clientState.queries.find(
+      (q) => q.queryKey[0] === 'lists',
+    )
+    expect(lists?.state.status).toBe('success')
+
+    // Opened offline again: still there.
+    renderApp({ storage })
+    expect(await screen.findByText('Lists: Groceries')).toBeInTheDocument()
+  })
+
   it('drops what another build saved', async () => {
     const { storage } = memoryStorage()
     await saveAs(storage, ana, 'Groceries')
