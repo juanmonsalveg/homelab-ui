@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { HttpError, LoggedOutError, NetworkError } from './client.js'
 import { createQueryClient, shouldRetry } from './queryClient.js'
+import { savedQueriesMaxAgeMs } from './savedQueries.js'
 
 describe('shouldRetry', () => {
   it('retries server errors twice', () => {
@@ -32,5 +33,18 @@ describe('createQueryClient', () => {
     expect(
       createQueryClient().getDefaultOptions().mutations?.retry,
     ).toBeUndefined()
+  })
+
+  it('refetches on reconnect, which networkMode always turns off unless set', () => {
+    const client = createQueryClient()
+    expect(
+      client.defaultQueryOptions({ queryKey: ['x'] }).refetchOnReconnect,
+    ).toBe(true)
+  })
+
+  it('keeps unused queries as long as a saved cache lasts', () => {
+    expect(createQueryClient().getDefaultOptions().queries?.gcTime).toBe(
+      savedQueriesMaxAgeMs,
+    )
   })
 })

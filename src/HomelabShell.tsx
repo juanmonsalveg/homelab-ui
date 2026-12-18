@@ -18,6 +18,7 @@ import {
 } from './connection.js'
 import { LanguageSwitch } from './LanguageSwitch.js'
 import { PersonAvatar } from './PersonAvatar.js'
+import { useForgetSavedQueries } from './savedQueries.js'
 import { useUIStrings } from './strings.js'
 
 /** Who's logged in, as Authelia says (README.md §6). */
@@ -100,6 +101,7 @@ function AccountMenu({
 }: Pick<HomelabShellProps, 'user' | 'logoutUrl'>) {
   const t = useUIStrings()
   const logOutDetailId = useId()
+  const forgetSavedQueries = useForgetSavedQueries()
   // The visible name is part of the label, so speech input can say what it sees.
   const label = user ? t.accountOf(user.name) : t.account
 
@@ -149,6 +151,24 @@ function AccountMenu({
               href={logoutUrl}
               variant="default"
               aria-describedby={logOutDetailId}
+              onClick={(event) => {
+                // The saved data goes first, so the next person on this device never sees it. A
+                // click that opens a new tab leaves this page, and its data, where they are.
+                if (
+                  !forgetSavedQueries ||
+                  event.button !== 0 ||
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.shiftKey ||
+                  event.altKey
+                ) {
+                  return
+                }
+                event.preventDefault()
+                void forgetSavedQueries().finally(() => {
+                  location.assign(logoutUrl)
+                })
+              }}
             >
               {t.logOut}
             </Button>

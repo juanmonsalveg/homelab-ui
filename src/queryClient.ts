@@ -1,6 +1,7 @@
 // TanStack Query's defaults for every homelab app (README.md §4).
 import { QueryClient } from '@tanstack/react-query'
 import { HttpError } from './client.js'
+import { savedQueriesMaxAgeMs } from './savedQueries.js'
 
 const MAX_RETRIES = 2
 
@@ -23,6 +24,12 @@ export function createQueryClient(): QueryClient {
         // pausing while navigator.onLine is false.
         networkMode: 'always',
         retry: shouldRetry,
+        // TanStack Query turns this off by default under networkMode 'always'. The connection
+        // state (HomelabQueryProvider) says when the app is back.
+        refetchOnReconnect: true,
+        // A query unused for gcTime leaves the cache, and so the saved copy (HomelabQueryProvider),
+        // so it lasts as long as a saved cache does.
+        gcTime: savedQueriesMaxAgeMs,
       },
       // The same for writes. Otherwise TanStack Query pauses a write while navigator.onLine is false,
       // and a dialog's button keeps spinning instead of saying the device is offline. Writes are never

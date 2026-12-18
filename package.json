@@ -83,5 +83,10 @@
   },
   "publishConfig": {
     "access": "public"
+  },
+  "dependencies": {
+    "@tanstack/query-async-storage-persister": "^5.108.8",
+    "@tanstack/react-query-persist-client": "^5.108.8",
+    "idb-keyval": "^6.3.0"
   }
 }

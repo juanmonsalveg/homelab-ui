@@ -51,6 +51,15 @@ export {
   type ConnectionStatus,
 } from './connection.js'
 export { createQueryClient, shouldRetry } from './queryClient.js'
+export {
+  HomelabQueryProvider,
+  type HomelabQueryProviderProps,
+} from './HomelabQueryProvider.js'
+export {
+  savedQueriesMaxAgeMs,
+  useForgetSavedQueries,
+  type SavedQueriesStorage,
+} from './savedQueries.js'
 export { createPeopleQueries, personName, type Person } from './people.js'
 
 export { useErrorReason, type ErrorCodeText } from './errorText.js'

@@ -10,12 +10,12 @@ Its backend counterpart is the Go module [`homelab-go`](https://github.com/juanm
 
 ## 1. What's in it
 
-| Entry                                | Use it from                             | What                                                                                                                                                                                  |
-| ------------------------------------ | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@juanchomogi/homelab-ui`            | App code                                | Theme and provider, app shell, page states, avatars, language and strings, API client, query client defaults, the `/api/me` and `/api/users` queries, error display and the error bar |
-| `@juanchomogi/homelab-ui/styles.css` | `main.tsx`, once                        | Mantine's styles, in a cascade layer                                                                                                                                                  |
-| `@juanchomogi/homelab-ui/pwa`        | `vite.config.ts`, at build time in Node | `homelabPwa()`, the vite-plugin-pwa options, and the colours                                                                                                                          |
-| `@juanchomogi/homelab-ui/test`       | Vitest only                             | Stubs for what jsdom lacks, `renderWithProvider`, and a fake API behind `fetch`                                                                                                       |
+| Entry                                | Use it from                             | What                                                                                                                                                                                                                                 |
+| ------------------------------------ | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `@juanchomogi/homelab-ui`            | App code                                | Theme and provider, app shell, page states, avatars, language and strings, API client and connection state, query client defaults and the saved query cache, the `/api/me` and `/api/users` queries, error display and the error bar |
+| `@juanchomogi/homelab-ui/styles.css` | `main.tsx`, once                        | Mantine's styles, in a cascade layer                                                                                                                                                                                                 |
+| `@juanchomogi/homelab-ui/pwa`        | `vite.config.ts`, at build time in Node | `homelabPwa()`, the vite-plugin-pwa options, and the colours                                                                                                                                                                         |
+| `@juanchomogi/homelab-ui/test`       | Vitest only                             | Stubs for what jsdom lacks, `renderWithProvider`, and a fake API behind `fetch`                                                                                                                                                      |
 
 The entries are separate so app code never loads the build-time or test code.
 
@@ -34,9 +34,13 @@ npm install -D vite-plugin-pwa @testing-library/react vitest
 
 ```tsx
 import '@juanchomogi/homelab-ui/styles.css'
-import { createQueryClient, HomelabProvider } from '@juanchomogi/homelab-ui'
-import { QueryClientProvider } from '@tanstack/react-query'
+import {
+  createQueryClient,
+  HomelabProvider,
+  HomelabQueryProvider,
+} from '@juanchomogi/homelab-ui'
 import { registerSW } from 'virtual:pwa-register'
+import { api } from './api/client'
 
 registerSW({ immediate: true })
 const queryClient = createQueryClient()
@@ -44,13 +48,19 @@ const queryClient = createQueryClient()
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <HomelabProvider>
-      <QueryClientProvider client={queryClient}>
+      <HomelabQueryProvider
+        client={queryClient}
+        buster={__BUILD_ID__}
+        connection={api.connection}
+      >
         <App />
-      </QueryClientProvider>
+      </HomelabQueryProvider>
     </HomelabProvider>
   </StrictMode>,
 )
 ```
+
+`__BUILD_ID__` is set at build time in `vite.config.ts`, with `define: { __BUILD_ID__: JSON.stringify(String(Date.now())) }` and a `declare const __BUILD_ID__: string` in the app's `vite-env.d.ts`, so each build drops what the last one saved (§4).
 
 The app's own API module, created once:
 
@@ -83,6 +93,7 @@ export default function App() {
         appName={t.appName}
         user={me && { name: personName(me), username: me.username }}
         logoutUrl={logoutUrl}
+        connection={api.connection}
       >
         {/* routes */}
       </HomelabShell>
@@ -124,6 +135,14 @@ All of an app's HTTP goes through `createBrowserApiClient(authUrl)`, which retur
   - `networkMode: 'always'` for queries and writes. The client tells offline from logged out itself, and TanStack Query would otherwise pause requests, and leave a dialog's button spinning, while `navigator.onLine` is false.
   - Queries retry only server errors (5xx), at most twice (`shouldRetry`). A logged-out error has already started a reload, and offline or unreachable errors would keep "Loading…" on screen: refetching on reconnect and the "Try again" button recover from those.
   - Writes are never retried, since a retry could repeat one that landed.
+  - `refetchOnReconnect: true`, which TanStack Query otherwise turns off under `networkMode: 'always'`. "Reconnect" is the connection state coming back online (§3), through `HomelabQueryProvider`.
+  - `gcTime` is 7 days (`savedQueriesMaxAgeMs`), as long as a saved cache lasts: a query unused for `gcTime` leaves the cache, and so the saved copy.
+- **`HomelabQueryProvider`** is TanStack Query's provider with the cache saved on the device, so the app opens and reads offline on what it last loaded. It wraps `PersistQueryClientProvider` with an IndexedDB persister (`idb-keyval`; `localStorage` is synchronous and holds about 5 MB).
+  - Successful queries are saved a second after they change, under `homelab:query-cache` in the app's own origin, and restored when the app starts, before any query runs. So the last data shows at once, online too, while the screens refetch it.
+  - A saved cache lasts 7 days, and one from another build is dropped: pass the build's id as `buster`, since the cached data's shape can change between releases.
+  - **It belongs to one user.** `GET /api/me` never goes stale on its own, so after a restore it's fetched again once. If it names someone other than the restored one, everything else is dropped, saved and cached, and loaded again. Log out in the shell (§6) empties the cache and forgets the saved copy before leaving, through `useForgetSavedQueries()`.
+  - With `connection` (`api.connection`, §3), TanStack Query's `onlineManager` follows the connection state, so queries refetch when it comes back, including from `unreachable`, where the browser was online all along.
+  - `storage` replaces IndexedDB, which jsdom lacks, in tests. An app's component tests don't need the provider: they render with their own `QueryClientProvider`.
 - **`createPeopleQueries(api)`** returns the queries for the people in the app, as `homelab-go` answers them:
   - `meQuery` and `useMe({ enabled })`: who I am, from `GET /api/me`, under the key `['me']` with `staleTime: Infinity`, since a different login reloads the page. Use `queryClient.fetchQuery(meQuery)` when a write needs my id whether or not the screen has it.
   - `usersQuery` and `useUsers()`: everyone who has opened the app except me, by name, from `GET /api/users` under `['users']`.
@@ -151,7 +170,7 @@ Every homelab app should look the same, so they all use Mantine, styled by one t
   - The header scrolls away with the page. A fixed bar (Mantine's `AppShell`) would cost a phone about 56 px on every screen for things rarely needed.
   - It takes plain props: `appName` in the current language, `user` (`{ name, username }`, undefined until the app knows), `logoutUrl`, and `connection` (`api.connection`, §3). It never fetches anything itself.
   - **The connection banner.** Under the header, while `connection` isn't `online`, a yellow banner says "You're offline. Changes are off until you're back." or "Can't reach the server. Changes are off until it's back." It sits in a `status` live region, so a screen reader reads it when it appears without interrupting. An app turns its write controls off while `useConnection()` isn't `online`, which is what the banner promises.
-  - **The account menu** is my avatar, with my name beside it from the `xs` breakpoint up. It opens a Mantine `Popover`: a `dialog` named like the button, with the focus trapped in it and returned to the button on close. Inside are my name and username (once, when they're the same), the language switch, and Log out, a link to `logoutUrl` described as logging out of every homelab app.
+  - **The account menu** is my avatar, with my name beside it from the `xs` breakpoint up. It opens a Mantine `Popover`: a `dialog` named like the button, with the focus trapped in it and returned to the button on close. Inside are my name and username (once, when they're the same), the language switch, and Log out, a link to `logoutUrl` described as logging out of every homelab app. Inside `HomelabQueryProvider` (§4), a plain click on Log out first forgets the saved data, then goes to `logoutUrl`; a click that opens a new tab leaves it be.
   - The button's label contains the visible name ("Ana's account"), so speech input can say what it sees. Before the app knows who I am it's "Account", and the panel still has the switch and Log out.
 - **The page states** are `LoadingState`, `ErrorState` (with an optional "Try again"), `EmptyState` (with an optional action) and `SessionExpiredState`. Each one takes the place of a page's content. They take plain props: `SessionExpiredState` takes `reloading` and `loginUrl`, as `LoggedOutError` carries them.
 - **`PersonAvatar`** is a person's avatar, the same in every app: the first letter of their name (`initial`), in a colour Mantine picks from the name.
