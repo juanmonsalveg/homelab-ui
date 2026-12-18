@@ -32,4 +32,15 @@ jobs:
           fi
       - run: npm ci
       - run: npm run check
-      - run: npm publish
+      # Trusted publishing needs GitHub's ID token. When the exchange fails, npm falls back to
+      # needing a login and says only ENEEDAUTH, so say whether the token was offered, and let npm
+      # log its attempt. Neither prints the token.
+      - name: Trusted publishing diagnostics
+        run: |
+          echo "npm $(npm -v)"
+          if [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
+            echo "GitHub offers an ID token."
+          else
+            echo "GitHub offers no ID token: check the workflow's id-token permission." >&2
+          fi
+      - run: npm publish --loglevel verbose
