@@ -68,11 +68,8 @@ export function HomelabShell({
           </Title>
           <AccountMenu user={user} logoutUrl={logoutUrl} />
         </Group>
-        {/* One status live region: a screen reader reads what appears in it without interrupting. */}
-        <Box role="status">
-          <UpdateBar update={update} />
-          <ConnectionBanner />
-        </Box>
+        <UpdateBar update={update} />
+        <ConnectionBanner />
         <Box component="main">{children}</Box>
       </Container>
     </ConnectionContext>
@@ -90,7 +87,9 @@ function UpdateBar({ update }: { update: AppUpdate | undefined }) {
   return (
     ready &&
     update && (
-      <Alert variant="light" p="sm" mt="md">
+      // A status, not Mantine's default alert: a screen reader reads it without interrupting. It
+      // exists only while shown, so the page has no empty live region.
+      <Alert role="status" variant="light" p="sm" mt="md">
         <Group justify="space-between" wrap="nowrap">
           <Text size="sm">{t.update.ready}</Text>
           <Button
@@ -118,7 +117,7 @@ function ConnectionBanner() {
   const status = useConnection()
   return (
     status !== 'online' && (
-      <Alert variant="light" color="yellow" p="sm" mt="md">
+      <Alert role="status" variant="light" color="yellow" p="sm" mt="md">
         {status === 'offline' ? t.connection.offline : t.connection.unreachable}
       </Alert>
     )

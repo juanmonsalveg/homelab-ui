@@ -134,7 +134,7 @@ describe('HomelabShell', () => {
     it('shows nothing, and the page reads online, while online', () => {
       renderShell({ connection: testConnection() })
 
-      expect(screen.getByRole('status')).toBeEmptyDOMElement()
+      expect(screen.queryByRole('status')).not.toBeInTheDocument()
       expect(screen.getByText('The page is online')).toBeInTheDocument()
     })
 
@@ -169,7 +169,7 @@ describe('HomelabShell', () => {
       act(() => {
         connection.report('online')
       })
-      expect(screen.getByRole('status')).toBeEmptyDOMElement()
+      expect(screen.queryByRole('status')).not.toBeInTheDocument()
     })
 
     it('puts the banner between the header and the page', () => {
@@ -215,7 +215,7 @@ describe('HomelabShell', () => {
     it('is always online without a connection', () => {
       renderShell()
 
-      expect(screen.getByRole('status')).toBeEmptyDOMElement()
+      expect(screen.queryByRole('status')).not.toBeInTheDocument()
       expect(screen.getByText('The page is online')).toBeInTheDocument()
     })
   })
