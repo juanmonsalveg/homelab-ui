@@ -1,6 +1,6 @@
 {
   "name": "@juanchomogi/homelab-ui",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "The shared web layer of the homelab apps behind Authelia: Mantine theme and shell, API client with session-expiry handling, error display, language, PWA options and test helpers.",
   "license": "MIT",
   "repository": {

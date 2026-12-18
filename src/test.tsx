@@ -7,8 +7,8 @@ import { HomelabProvider } from './HomelabProvider.js'
 import type { Locale } from './locale.js'
 
 /**
- * Stubs the browser APIs jsdom lacks and this package's components use. Call it once, in the
- * test setup file.
+ * Stubs the browser APIs jsdom lacks and Mantine's components use. Call it once, in the test setup
+ * file.
  */
 export function stubBrowserApis(): void {
   // MantineProvider reads matchMedia to follow the device's colour scheme. Tests get the light theme.
@@ -30,6 +30,9 @@ export function stubBrowserApis(): void {
     unobserve() {}
     disconnect() {}
   }
+
+  // Mantine's comboboxes (Autocomplete, Select) scroll the selected option into view.
+  Element.prototype.scrollIntoView = () => {}
 
   // Mantine's autosizing Textarea listens to it, to resize once fonts load.
   Object.defineProperty(document, 'fonts', {

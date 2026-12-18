@@ -6,6 +6,8 @@ const en = {
   loading: 'Loading…',
   tryAgain: 'Try again',
   dismiss: 'Dismiss',
+  // A dialog's close button.
+  close: 'Close',
   sessionExpired: 'Your session expired.',
   reloadingToLogin: 'Taking you to the login page…',
   logIn: 'Log in',
@@ -39,6 +41,7 @@ const es: UIStrings = {
   loading: 'Cargando…',
   tryAgain: 'Reintentar',
   dismiss: 'Cerrar',
+  close: 'Cerrar',
   sessionExpired: 'Tu sesión expiró.',
   reloadingToLogin: 'Llevándote a la página de inicio de sesión…',
   logIn: 'Iniciar sesión',

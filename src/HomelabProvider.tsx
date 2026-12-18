@@ -1,4 +1,9 @@
-import { MantineProvider } from '@mantine/core'
+import {
+  createTheme,
+  MantineProvider,
+  mergeThemeOverrides,
+  Modal,
+} from '@mantine/core'
 import {
   useCallback,
   useEffect,
@@ -12,6 +17,7 @@ import {
   storeLocale,
   type Locale,
 } from './locale.js'
+import { uiStrings } from './strings.js'
 import { homelabTheme } from './theme.js'
 
 export interface HomelabProviderProps {
@@ -54,8 +60,27 @@ export function HomelabProvider({
     [locale, setLocale],
   )
 
+  // Mantine leaves a dialog's close button unnamed, so a screen reader says only "button". The
+  // name follows the language, so it's set here rather than in the static theme.
+  const theme = useMemo(
+    () =>
+      mergeThemeOverrides(
+        homelabTheme,
+        createTheme({
+          components: {
+            Modal: Modal.extend({
+              defaultProps: {
+                closeButtonProps: { 'aria-label': uiStrings[locale].close },
+              },
+            }),
+          },
+        }),
+      ),
+    [locale],
+  )
+
   return (
-    <MantineProvider theme={homelabTheme} defaultColorScheme="auto" env={env}>
+    <MantineProvider theme={theme} defaultColorScheme="auto" env={env}>
       <LocaleContext value={localeValue}>{children}</LocaleContext>
     </MantineProvider>
   )
